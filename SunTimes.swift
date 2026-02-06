@@ -769,6 +769,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let model = SunDataModel()
     var eventMonitor: Any?
     var weatherTimer: Timer?
+    var countdownTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -798,6 +799,51 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         weatherTimer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             self?.model.refreshWeather()
         }
+
+        // Opdater menubar-nedtaelling hvert sekund
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.updateMenuBarTitle()
+        }
+        // Koer med det samme ogsaa
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.updateMenuBarTitle()
+        }
+    }
+
+    func updateMenuBarTitle() {
+        guard let button = statusItem.button else { return }
+        let now = Date()
+        let days = model.days
+
+        guard !days.isEmpty else { return }
+        let today = days[0]
+
+        var targetDate: Date?
+        var icon: String = "sun.max.fill"
+
+        if let sunrise = today.sunrise, now < sunrise {
+            targetDate = sunrise
+            icon = "sunrise.fill"
+        } else if let sunset = today.sunset, now < sunset {
+            targetDate = sunset
+            icon = "sunset.fill"
+        } else if days.count > 1, let tomorrowSunrise = days[1].sunrise {
+            targetDate = tomorrowSunrise
+            icon = "sunrise.fill"
+        }
+
+        if let target = targetDate {
+            let diff = max(0, target.timeIntervalSince(now))
+            let h = Int(diff) / 3600
+            let m = (Int(diff) % 3600) / 60
+            let s = Int(diff) % 60
+
+            let text = String(format: " %d:%02d:%02d", h, m, s)
+
+            button.image = NSImage(systemSymbolName: icon, accessibilityDescription: "SunTimes")
+            button.title = text
+            button.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        }
     }
 
     @objc func togglePopover(_ sender: AnyObject?) {
@@ -815,6 +861,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             NSEvent.removeMonitor(monitor)
         }
         weatherTimer?.invalidate()
+        countdownTimer?.invalidate()
     }
 }
 
